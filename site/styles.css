@@ -1,0 +1,12 @@
+body { margin: 0; background: #f8f7f5; }
+h1, h2, h3 { font-family: 'Oswald', system-ui, sans-serif; }
+a { color: #007C85; }
+a:hover { color: #005f66; }
+.pill { transition: transform .2s ease; }
+.pill:hover { transform: translateY(-2px); }
+img { max-width: 100%; }
+@media (max-width: 720px) {
+  h1 { font-size: 34px !important; }
+  h2 { font-size: 30px !important; }
+  header > div { padding-top: 40px !important; padding-bottom: 40px !important; }
+}

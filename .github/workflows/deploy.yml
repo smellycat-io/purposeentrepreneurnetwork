@@ -1,0 +1,55 @@
+name: Production Deployment
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_S3_BUCKET: ${{ secrets.AWS_S3_BUCKET }}
+      CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Skip cleanly (instead of failing) until the AWS secrets are set up.
+      - name: Check deploy secrets
+        id: secrets
+        run: |
+          if [ -z "$AWS_S3_BUCKET" ] || [ -z "$CLOUDFRONT_DISTRIBUTION_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ]; then
+            echo "::notice::Deploy secrets are not set yet; skipping deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Same two-pass sync as PIN: images, fonts and icons keep default caching;
+      # HTML/JS/CSS are sent with no-cache so a deploy shows up immediately.
+      - name: Deploy assets to S3 (everything except HTML/JS/CSS)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          aws s3 sync ./site "s3://$AWS_S3_BUCKET" \
+            --delete \
+            --exclude ".env" --exclude ".env.*" \
+            --exclude "*.html" --exclude "*.js" --exclude "*.css"
+
+      - name: Deploy HTML/JS/CSS to S3 (no-cache)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          aws s3 sync ./site "s3://$AWS_S3_BUCKET" \
+            --delete \
+            --exclude "*" --include "*.html" --include "*.js" --include "*.css" \
+            --exclude ".env" --exclude ".env.*" \
+            --cache-control "no-cache"
+
+      - name: Invalidate CloudFront cache
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+            --paths "/*"
